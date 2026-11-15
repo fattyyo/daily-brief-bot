@@ -1,6 +1,5 @@
 import asyncio
 import logging
-import time
 from datetime import datetime, timedelta
 
 import discord
@@ -8,6 +7,7 @@ import config
 import scheduler
 import google_services
 import claude_nlp
+import dialogue
 import message_builder
 import matcha_monitor
 from google_services import GoogleAuthExpiredError
@@ -15,9 +15,10 @@ from google_services import GoogleAuthExpiredError
 MATCHA_TRIGGER_WORDS = {"抹茶庫存", "查抹茶", "抹茶補貨", "matcha", "matcha stock"}
 AUTH_EXPIRED_REPLY = "⚠️ Google 授權已過期，需要手動重新登入才能修復（跑一次 `python3 auth_setup.py`），麻煩找人處理一下。"
 
-# 刪除行程需要使用者確認：channel_id -> {"candidates": [...], "expires_at": epoch}
-_pending_deletions: dict[int, dict] = {}
-PENDING_DELETE_TTL_SECONDS = 60
+# 每個頻道一份對話狀態（多輪補資訊、確認、指代上一輪結果）
+_dialogues = dialogue.DialogueManager()
+_channel_locks: dict[int, asyncio.Lock] = {}
+MAX_QUEUED_PER_MESSAGE = 4
 
 # 抹茶庫存監控連續失敗計數，達門檻才主動告警，避免每次瞬斷都吵你
 _matcha_fail_count = 0
@@ -110,36 +111,6 @@ async def on_message(message: discord.Message):
     if not text:
         return
 
-    pending = _pending_deletions.get(message.channel.id)
-    if pending:
-        if time.time() > pending["expires_at"]:
-            del _pending_deletions[message.channel.id]
-            # 過期就當作一般訊息繼續往下處理，不特別提示，直接讓使用者重新講一次意圖
-        elif text.isdigit():
-            del _pending_deletions[message.channel.id]
-            choice = int(text)
-            candidates = pending["candidates"]
-            if choice == 0 or choice > len(candidates):
-                await message.reply("已取消刪除。")
-            else:
-                target = candidates[choice - 1]
-                try:
-                    google_services.delete_event_by_id(target["id"])
-                    await message.reply(
-                        f"🗑️ 已刪除行事曆：**{target['title']}**"
-                        f"（{message_builder.format_event_time(target['start'])}）"
-                    )
-                except GoogleAuthExpiredError:
-                    log.error("刪除行事曆失敗：Google 授權過期")
-                    await message.reply(AUTH_EXPIRED_REPLY)
-                except Exception as e:
-                    log.error("刪除行事曆失敗: %s", e)
-                    await message.reply("⚠️ 刪除行事曆失敗，請稍後再試。")
-            return
-        else:
-            await message.reply("請回覆數字確認要刪除哪一筆（回覆 0 取消）。")
-            return
-
     if text.lower() in MATCHA_TRIGGER_WORDS:
         async with message.channel.typing():
             try:
@@ -150,84 +121,119 @@ async def on_message(message: discord.Message):
                 await message.reply("⚠️ 查詢抹茶庫存失敗，請稍後再試。")
         return
 
-    async with message.channel.typing():
-        try:
-            result = claude_nlp.parse_intent(text)
-        except Exception as e:
-            log.error("Claude NLP 解析失敗: %s", e)
-            await message.reply("⚠️ 解析失敗，請稍後再試。")
-            return
+    # 同一頻道的訊息排隊處理，避免連續兩句同時改同一份對話狀態
+    lock = _channel_locks.setdefault(message.channel.id, asyncio.Lock())
+    async with lock, message.channel.typing():
+        reply = await _process_message(_dialogues.get(message.channel.id), text)
+        await message.reply(reply)
 
-    intent = result.get("intent", "other")
-    title = result.get("title", "")
-    dt_str = result.get("datetime")
-    description = result.get("description", "")
 
-    if intent == "add_calendar":
-        try:
-            dt = datetime.fromisoformat(dt_str) if dt_str else None
-            if not dt:
-                await message.reply("請告訴我要加到行事曆的具體時間！")
-                return
-            google_services.add_calendar_event(title, dt, description)
-            await message.reply(f"✅ 已加入行事曆：**{title}**（{dt.strftime('%m/%d %H:%M')}）")
-        except GoogleAuthExpiredError:
-            log.error("新增行事曆失敗：Google 授權過期")
-            await message.reply(AUTH_EXPIRED_REPLY)
-        except Exception as e:
-            log.error("新增行事曆失敗: %s", e)
-            await message.reply("⚠️ 新增行事曆失敗，請稍後再試。")
+async def _process_message(state: dialogue.DialogueState, text: str) -> str:
+    replies = [await _handle_turn(state, text)]
+    # 一句話裡還有其他請求：目前任務結束了就接著處理，需要追問的話就停下來等使用者
+    while state.intent is None and state.queue and len(replies) < MAX_QUEUED_PER_MESSAGE:
+        queued = state.queue.pop(0)
+        replies.append(f"接著處理「{queued}」：\n" + await _handle_turn(state, queued))
+    return "\n\n".join(replies)
 
-    elif intent == "add_task":
-        try:
-            google_services.add_task(title, description)
-            await message.reply(f"✅ 已加入待辦：**{title}**")
-        except GoogleAuthExpiredError:
-            log.error("新增 Task 失敗：Google 授權過期")
-            await message.reply(AUTH_EXPIRED_REPLY)
-        except Exception as e:
-            log.error("新增 Task 失敗: %s", e)
-            await message.reply("⚠️ 新增待辦失敗，請稍後再試。")
 
-    elif intent == "delete_calendar":
-        try:
-            candidates = google_services.find_matching_events(title)
+async def _handle_turn(state: dialogue.DialogueState, text: str) -> str:
+    try:
+        if state.awaiting == "select" and text.isdigit():
+            # 選候選清單的數字不用問 LLM
+            nlu = {"act": "select", "intent": state.intent, "slots": {}, "selection": int(text)}
+        else:
+            try:
+                nlu = await asyncio.to_thread(claude_nlp.parse_turn, text, state.for_nlu(), list(state.history))
+            except claude_nlp.NLUQuotaExceeded as e:
+                log.error("Groq 額度用完，%s 後恢復", e)
+                wait = f"，大約 {e} 後恢復" if str(e) else ""
+                return f"⚠️ 語意解析的免費額度（Groq 每日 token 上限）暫時用完了{wait}，晚點再試一次。"
+            except Exception as e:
+                log.error("NLU 解析失敗: %s", e)
+                return "⚠️ 解析失敗，請稍後再試。"
+        log.info("NLU：%s", nlu)
+
+        action = dialogue.step(state, nlu, text)
+        log.info("對話狀態：intent=%s awaiting=%s slots=%s → %s", state.intent, state.awaiting, state.slots, action.kind)
+
+        if action.kind in ("execute", "search_delete"):
+            reply = await _run_action(state, action)
+        else:
+            reply = action.text
+    except Exception:
+        # 任何沒預料到的錯都要回話，不然使用者在 Discord 只會看到 bot 沒反應
+        log.exception("處理對話失敗：%r", text)
+        state.reset_task()
+        reply = "⚠️ 處理時出了點問題，已重置這次的操作，請再說一次。"
+
+    state.add_turn("user", text)
+    state.add_turn("bot", reply)
+    return reply
+
+
+async def _run_action(state: dialogue.DialogueState, action: dialogue.Action) -> str:
+    """真正呼叫 Google API 的地方；成功後清掉任務，失敗時保留狀態讓使用者可以再回一次「好」重試。"""
+    intent = state.intent
+    slots = state.slots
+    try:
+        if action.kind == "search_delete":
+            candidates = await asyncio.to_thread(google_services.find_matching_events, slots["title"])
             if not candidates:
-                await message.reply(f"找不到「{title}」相關的行程，請確認名稱是否正確。")
-            else:
-                _pending_deletions[message.channel.id] = {
-                    "candidates": candidates,
-                    "expires_at": time.time() + PENDING_DELETE_TTL_SECONDS,
-                }
-                await message.reply(message_builder.build_delete_candidates(candidates))
-        except GoogleAuthExpiredError:
-            log.error("搜尋行事曆失敗：Google 授權過期")
-            await message.reply(AUTH_EXPIRED_REPLY)
-        except Exception as e:
-            log.error("搜尋行事曆失敗: %s", e)
-            await message.reply("⚠️ 刪除行事曆失敗，請稍後再試。")
+                state.reset_task()
+                return f"找不到「{slots['title']}」相關的行程，請確認名稱是否正確。"
+            state.candidates = candidates
+            state.awaiting = "select"
+            return message_builder.build_delete_candidates(candidates)
 
-    elif intent == "query":
-        try:
-            query_start = result.get("query_start")
-            query_end = result.get("query_end")
+        if intent == "add_calendar":
+            dt = datetime.fromisoformat(f"{slots['date']}T{slots['time']}")
+            duration = slots.get("duration_minutes") or 60
+            created = await asyncio.to_thread(
+                google_services.add_calendar_event, slots["title"], dt, slots.get("description", ""), duration
+            )
+            state.last_results = [{
+                "id": created["id"],
+                "title": created.get("summary", slots["title"]),
+                "start": created["start"].get("dateTime", ""),
+            }]
+            state.reset_task()
+            end = dt + timedelta(minutes=duration)
+            return f"✅ 已加入行事曆：**{created.get('summary', '')}**（{dt.strftime('%m/%d %H:%M')}–{end.strftime('%H:%M')}）"
+
+        if intent == "add_task":
+            await asyncio.to_thread(google_services.add_task, slots["title"], slots.get("description", ""))
+            state.reset_task()
+            return f"✅ 已加入待辦：**{slots['title']}**"
+
+        if intent == "delete_calendar":
+            target = slots["target"]
+            await asyncio.to_thread(google_services.delete_event_by_id, target["id"])
+            state.last_results = [r for r in state.last_results if r["id"] != target["id"]]
+            state.reset_task()
+            return f"🗑️ 已刪除行事曆：**{target['title']}**（{message_builder.format_event_time(target['start'])}）"
+
+        if intent == "query":
             today = datetime.now(config.LOCAL_TZ).strftime("%Y-%m-%d")
-            start = query_start or today
-            end = query_end or today
-            events = google_services.get_events_by_range(start, end)
-            tasks = google_services.get_today_tasks()
+            start = slots.get("query_start") or today
+            end = slots.get("query_end") or today
+            events = await asyncio.to_thread(google_services.get_events_by_range, start, end)
+            tasks = await asyncio.to_thread(google_services.get_today_tasks)
+            # 記住查詢結果，之後「把第二個刪掉」才有對象
+            state.last_results = events
+            state.reset_task()
             label = f"{start}" if start == end else f"{start} ~ {end}"
-            reply = message_builder.build_query_reply(events, tasks, label)
-            await message.reply(reply)
-        except GoogleAuthExpiredError:
-            log.error("查詢行程失敗：Google 授權過期")
-            await message.reply(AUTH_EXPIRED_REPLY)
-        except Exception as e:
-            log.error("查詢行程失敗: %s", e)
-            await message.reply("⚠️ 查詢失敗，請稍後再試。")
+            return message_builder.build_query_reply(events, tasks, label, numbered=True)
 
-    else:
-        await message.reply("我不太確定你的意思，可以再說清楚嗎？\n例如：「明天下午三點開會」或「待辦：準備報告」")
+    except GoogleAuthExpiredError:
+        log.error("%s 失敗：Google 授權過期", intent or action.kind)
+        return AUTH_EXPIRED_REPLY
+    except Exception as e:
+        log.error("%s 失敗: %s", intent or action.kind, e)
+        return "⚠️ 操作失敗，請稍後再試。（可以再回一次「好」重試，或說「取消」）"
+
+    state.reset_task()
+    return dialogue.FALLBACK_REPLY
 
 
 if __name__ == "__main__":

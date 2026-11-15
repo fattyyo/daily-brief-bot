@@ -1,0 +1,385 @@
+{
+  "reference_now": "2026-10-25T15:00:00",
+  "_comment": "reference_now 是週日。明天=10/26（一），後天=10/27（二），週五=10/30，本週=10/19~10/25，下週=10/26~11/01。欄位值是陣列時代表任一個都算對。",
+  "calendar": [
+    {"id": "e1", "title": "組會", "start": "2026-10-26T10:00:00-05:00"},
+    {"id": "e5", "title": "CS 598 lecture", "start": "2026-10-27T09:30:00-05:00"},
+    {"id": "e2", "title": "CS 511 office hour", "start": "2026-10-28T14:00:00-05:00"},
+    {"id": "e3", "title": "跟 Kevin 吃飯", "start": "2026-10-29T18:30:00-05:00"},
+    {"id": "e4", "title": "Halloween", "start": "2026-10-31"},
+    {"id": "e6", "title": "組會", "start": "2026-11-02T10:00:00-06:00"}
+  ],
+  "dialogues": [
+    {
+      "id": "add_single_basic",
+      "tags": ["add_calendar", "single_turn"],
+      "turns": [
+        {"user": "明天下午三點開會", "act": "new_request", "intent": "add_calendar",
+         "slots": {"title": ["開會", "會議"], "date": "2026-10-26", "time": "15:00"}, "action": "execute"}
+      ],
+      "expected_calls": [["add_calendar", ["開會", "會議"], "2026-10-26T15:00", 60]]
+    },
+    {
+      "id": "add_single_duration",
+      "tags": ["add_calendar", "single_turn"],
+      "turns": [
+        {"user": "明天下午三點開會兩個半小時", "act": "new_request", "intent": "add_calendar",
+         "slots": {"title": ["開會", "會議"], "date": "2026-10-26", "time": "15:00", "duration_minutes": 150}, "action": "execute"}
+      ],
+      "expected_calls": [["add_calendar", ["開會", "會議"], "2026-10-26T15:00", 150]]
+    },
+    {
+      "id": "add_english",
+      "tags": ["add_calendar", "single_turn", "english"],
+      "turns": [
+        {"user": "meeting with advisor tomorrow at 10am", "act": "new_request", "intent": "add_calendar",
+         "slots": {"title": ["meeting with advisor", "Meeting with advisor"], "date": "2026-10-26", "time": "10:00"}, "action": "execute"}
+      ],
+      "expected_calls": [["add_calendar", ["meeting with advisor", "Meeting with advisor"], "2026-10-26T10:00", 60]]
+    },
+    {
+      "id": "add_weekday",
+      "tags": ["add_calendar", "single_turn", "date_reasoning"],
+      "turns": [
+        {"user": "週五早上十點跟教授 meeting", "act": "new_request", "intent": "add_calendar",
+         "slots": {"title": ["跟教授 meeting", "教授 meeting"], "date": "2026-10-30", "time": "10:00"}, "action": "execute"}
+      ],
+      "expected_calls": [["add_calendar", ["跟教授 meeting", "教授 meeting"], "2026-10-30T10:00", 60]]
+    },
+    {
+      "id": "add_next_week_weekday",
+      "tags": ["add_calendar", "single_turn", "date_reasoning"],
+      "turns": [
+        {"user": "下週三晚上七點讀書會", "act": "new_request", "intent": "add_calendar",
+         "slots": {"title": "讀書會", "date": "2026-10-28", "time": "19:00"}, "action": "execute"}
+      ],
+      "expected_calls": [["add_calendar", "讀書會", "2026-10-28T19:00", 60]]
+    },
+    {
+      "id": "add_ambiguous_hour",
+      "tags": ["add_calendar", "single_turn", "time_reasoning"],
+      "turns": [
+        {"user": "後天兩點 1:1 with Kevin", "act": "new_request", "intent": "add_calendar",
+         "slots": {"title": ["1:1 with Kevin", "1:1 With Kevin"], "date": "2026-10-27", "time": "14:00"}, "action": "execute"}
+      ],
+      "expected_calls": [["add_calendar", ["1:1 with Kevin", "1:1 With Kevin"], "2026-10-27T14:00", 60]]
+    },
+    {
+      "id": "add_multi_turn_basic",
+      "tags": ["add_calendar", "multi_turn", "slot_filling"],
+      "turns": [
+        {"user": "幫我約個會議", "act": "new_request", "intent": "add_calendar",
+         "slots": {"title": "會議"}, "action": "ask"},
+        {"user": "明天下午", "act": "inform", "intent": "add_calendar",
+         "slots": {"date": "2026-10-26", "time_hint": "下午"}, "action": "ask"},
+        {"user": "三點，一個半小時", "act": "inform", "intent": "add_calendar",
+         "slots": {"time": "15:00", "duration_minutes": 90}, "action": "confirm"},
+        {"user": "好", "act": "affirm", "slots": {}, "action": "execute"}
+      ],
+      "expected_calls": [["add_calendar", "會議", "2026-10-26T15:00", 90]]
+    },
+    {
+      "id": "add_modify_at_confirm",
+      "tags": ["add_calendar", "multi_turn", "repair"],
+      "turns": [
+        {"user": "週五要跟教授 meeting", "act": "new_request", "intent": "add_calendar",
+         "slots": {"title": ["跟教授 meeting", "教授 meeting"], "date": "2026-10-30"}, "action": "ask"},
+        {"user": "早上十點", "act": "inform", "intent": "add_calendar",
+         "slots": {"time": "10:00"}, "action": "confirm"},
+        {"user": "改成十點半", "act": "inform", "intent": "add_calendar",
+         "slots": {"time": "10:30"}, "action": "confirm"},
+        {"user": "對", "act": "affirm", "slots": {}, "action": "execute"}
+      ],
+      "expected_calls": [["add_calendar", ["跟教授 meeting", "教授 meeting"], "2026-10-30T10:30", 60]]
+    },
+    {
+      "id": "add_deny_then_modify",
+      "tags": ["add_calendar", "multi_turn", "repair"],
+      "turns": [
+        {"user": "幫我約個會議", "act": "new_request", "intent": "add_calendar",
+         "slots": {"title": "會議"}, "action": "ask"},
+        {"user": "後天", "act": "inform", "intent": "add_calendar",
+         "slots": {"date": "2026-10-27"}, "action": "ask"},
+        {"user": "早上九點", "act": "inform", "intent": "add_calendar",
+         "slots": {"time": "09:00"}, "action": "confirm"},
+        {"user": "不對", "act": "deny", "slots": {}, "action": "reply"},
+        {"user": "改成九點半", "act": "inform", "intent": "add_calendar",
+         "slots": {"time": "09:30"}, "action": "confirm"},
+        {"user": "好", "act": "affirm", "slots": {}, "action": "execute"}
+      ],
+      "expected_calls": [["add_calendar", "會議", "2026-10-27T09:30", 60]]
+    },
+    {
+      "id": "add_time_hint_then_digit",
+      "tags": ["add_calendar", "multi_turn", "time_reasoning"],
+      "turns": [
+        {"user": "禮拜二下午要去看牙醫", "act": "new_request", "intent": "add_calendar",
+         "slots": {"title": ["看牙醫", "去看牙醫"], "date": "2026-10-27", "time_hint": "下午"}, "action": "ask"},
+        {"user": "3", "act": "inform", "intent": "add_calendar",
+         "slots": {"time": "15:00"}, "action": "confirm"},
+        {"user": "好", "act": "affirm", "slots": {}, "action": "execute"}
+      ],
+      "expected_calls": [["add_calendar", ["看牙醫", "去看牙醫"], "2026-10-27T15:00", 60]]
+    },
+    {
+      "id": "add_rename_and_duration",
+      "tags": ["add_calendar", "multi_turn", "repair"],
+      "turns": [
+        {"user": "約個會議", "act": "new_request", "intent": "add_calendar",
+         "slots": {"title": "會議"}, "action": "ask"},
+        {"user": "明天", "act": "inform", "intent": "add_calendar",
+         "slots": {"date": "2026-10-26"}, "action": "ask"},
+        {"user": "兩點", "act": "inform", "intent": "add_calendar",
+         "slots": {"time": "14:00"}, "action": "confirm"},
+        {"user": "改成 1 小時 15 分，名稱叫 1:1 with Kevin", "act": "inform", "intent": "add_calendar",
+         "slots": {"title": "1:1 with Kevin", "duration_minutes": 75}, "action": "confirm"},
+        {"user": "好", "act": "affirm", "slots": {}, "action": "execute"}
+      ],
+      "expected_calls": [["add_calendar", "1:1 with Kevin", "2026-10-26T14:00", 75]]
+    },
+    {
+      "id": "add_cancel_midway",
+      "tags": ["add_calendar", "multi_turn", "cancel"],
+      "turns": [
+        {"user": "幫我排個行程", "act": "new_request", "intent": "add_calendar",
+         "slots": {"title": ["行程", null]}, "action": "ask"},
+        {"user": "算了", "act": "cancel", "slots": {}, "action": "reply"}
+      ],
+      "expected_calls": []
+    },
+    {
+      "id": "task_single",
+      "tags": ["add_task", "single_turn"],
+      "turns": [
+        {"user": "待辦：買牛奶", "act": "new_request", "intent": "add_task",
+         "slots": {"title": "買牛奶"}, "action": "execute"}
+      ],
+      "expected_calls": [["add_task", "買牛奶"]]
+    },
+    {
+      "id": "task_multi_turn",
+      "tags": ["add_task", "multi_turn", "slot_filling"],
+      "turns": [
+        {"user": "幫我記個待辦", "act": "new_request", "intent": "add_task", "slots": {}, "action": "ask"},
+        {"user": "繳電費", "act": "inform", "intent": "add_task",
+         "slots": {"title": "繳電費"}, "action": "execute"}
+      ],
+      "expected_calls": [["add_task", "繳電費"]]
+    },
+    {
+      "id": "task_no_prefix",
+      "tags": ["add_task", "single_turn"],
+      "turns": [
+        {"user": "記得要繳房租", "act": "new_request", "intent": "add_task",
+         "slots": {"title": ["繳房租", "要繳房租"]}, "action": "execute"}
+      ],
+      "expected_calls": [["add_task", ["繳房租", "要繳房租"]]]
+    },
+    {
+      "id": "query_this_week",
+      "tags": ["query", "single_turn", "date_reasoning"],
+      "turns": [
+        {"user": "這週有什麼行程", "act": "new_request", "intent": "query",
+         "slots": {"query_start": "2026-10-19", "query_end": "2026-10-25"}, "action": "execute"}
+      ],
+      "expected_calls": [["query", "2026-10-19", "2026-10-25"]]
+    },
+    {
+      "id": "query_next_week",
+      "tags": ["query", "single_turn", "date_reasoning"],
+      "turns": [
+        {"user": "下週有什麼行程", "act": "new_request", "intent": "query",
+         "slots": {"query_start": "2026-10-26", "query_end": "2026-11-01"}, "action": "execute"}
+      ],
+      "expected_calls": [["query", "2026-10-26", "2026-11-01"]]
+    },
+    {
+      "id": "query_tomorrow",
+      "tags": ["query", "single_turn"],
+      "turns": [
+        {"user": "明天有什麼事", "act": "new_request", "intent": "query",
+         "slots": {"query_start": "2026-10-26", "query_end": "2026-10-26"}, "action": "execute"}
+      ],
+      "expected_calls": [["query", "2026-10-26", "2026-10-26"]]
+    },
+    {
+      "id": "delete_keyword_select",
+      "tags": ["delete", "multi_turn"],
+      "turns": [
+        {"user": "刪掉 office hour", "act": "new_request", "intent": "delete_calendar",
+         "slots": {"title": ["office hour", "CS 511 office hour"]}, "action": "search_delete"},
+        {"user": "1", "action": "execute"}
+      ],
+      "expected_calls": [["delete", "e2"]]
+    },
+    {
+      "id": "delete_with_cancel_wording",
+      "tags": ["delete", "multi_turn", "ambiguity"],
+      "turns": [
+        {"user": "取消週三的 office hour", "act": "new_request", "intent": "delete_calendar",
+         "slots": {"title": ["office hour", "CS 511 office hour"], "date": ["2026-10-28", null]}, "action": "search_delete"},
+        {"user": "1", "action": "execute"}
+      ],
+      "expected_calls": [["delete", "e2"]]
+    },
+    {
+      "id": "delete_disambiguate_by_words",
+      "tags": ["delete", "multi_turn", "coreference"],
+      "turns": [
+        {"user": "刪掉組會", "act": "new_request", "intent": "delete_calendar",
+         "slots": {"title": "組會"}, "action": "search_delete"},
+        {"user": "第二個", "act": ["select", "inform"], "selection": 2, "slots": {}, "action": "execute"}
+      ],
+      "expected_calls": [["delete", "e6"]]
+    },
+    {
+      "id": "delete_out_of_range",
+      "tags": ["delete", "multi_turn", "robustness"],
+      "turns": [
+        {"user": "刪掉 office hour", "act": "new_request", "intent": "delete_calendar",
+         "slots": {"title": ["office hour", "CS 511 office hour"]}, "action": "search_delete"},
+        {"user": "5", "action": "ask"},
+        {"user": "0", "action": "reply"}
+      ],
+      "expected_calls": []
+    },
+    {
+      "id": "delete_switch_target",
+      "tags": ["delete", "multi_turn", "repair"],
+      "turns": [
+        {"user": "刪掉 office hour", "act": "new_request", "intent": "delete_calendar",
+         "slots": {"title": ["office hour", "CS 511 office hour"]}, "action": "search_delete"},
+        {"user": "不是，我要刪 CS 598", "act": ["new_request", "inform"], "intent": "delete_calendar",
+         "slots": {"title": ["CS 598", "CS 598 lecture"]}, "action": "search_delete"},
+        {"user": "1", "action": "execute"}
+      ],
+      "expected_calls": [["delete", "e5"]]
+    },
+    {
+      "id": "delete_not_found",
+      "tags": ["delete", "single_turn"],
+      "turns": [
+        {"user": "刪掉瑜珈課", "act": "new_request", "intent": "delete_calendar",
+         "slots": {"title": ["瑜珈課", "瑜珈"]}, "action": "search_delete"}
+      ],
+      "expected_calls": []
+    },
+    {
+      "id": "coref_query_then_delete",
+      "tags": ["delete", "multi_turn", "coreference"],
+      "turns": [
+        {"user": "下週有什麼行程", "act": "new_request", "intent": "query",
+         "slots": {"query_start": "2026-10-26", "query_end": "2026-11-01"}, "action": "execute"},
+        {"user": "把第二個刪掉", "act": "new_request", "intent": "delete_calendar", "selection": 2,
+         "slots": {"title": ["CS 598 lecture", null]}, "action": "confirm"},
+        {"user": "對", "act": "affirm", "slots": {}, "action": "execute"}
+      ],
+      "expected_calls": [["query", "2026-10-26", "2026-11-01"], ["delete", "e5"]]
+    },
+    {
+      "id": "coref_add_then_delete_it",
+      "tags": ["delete", "multi_turn", "coreference"],
+      "turns": [
+        {"user": "明天下午四點健身", "act": "new_request", "intent": "add_calendar",
+         "slots": {"title": "健身", "date": "2026-10-26", "time": "16:00"}, "action": "execute"},
+        {"user": "算了把它刪掉", "act": "new_request", "intent": "delete_calendar", "selection": 1,
+         "slots": {"title": ["健身", null]}, "action": "confirm"},
+        {"user": "確定", "act": "affirm", "slots": {}, "action": "execute"}
+      ],
+      "expected_calls": [["add_calendar", "健身", "2026-10-26T16:00", 60], ["delete", "new"]]
+    },
+    {
+      "id": "coref_last_item_denied",
+      "tags": ["delete", "multi_turn", "coreference"],
+      "turns": [
+        {"user": "下週有什麼行程", "act": "new_request", "intent": "query",
+         "slots": {"query_start": "2026-10-26", "query_end": "2026-11-01"}, "action": "execute"},
+        {"user": "把最後一個刪掉", "act": "new_request", "intent": "delete_calendar", "selection": 5,
+         "slots": {"title": ["Halloween", null]}, "action": "confirm"},
+        {"user": "不要", "act": ["deny", "cancel"], "slots": {}, "action": "reply"}
+      ],
+      "expected_calls": [["query", "2026-10-26", "2026-11-01"]]
+    },
+    {
+      "id": "coref_out_of_range",
+      "tags": ["delete", "multi_turn", "coreference", "robustness"],
+      "turns": [
+        {"user": "明天有什麼行程", "act": "new_request", "intent": "query",
+         "slots": {"query_start": "2026-10-26", "query_end": "2026-10-26"}, "action": "execute"},
+        {"user": "刪掉第五個", "act": "new_request", "intent": "delete_calendar", "selection": 5,
+         "slots": {}, "action": "ask"}
+      ],
+      "expected_calls": [["query", "2026-10-26", "2026-10-26"]]
+    },
+    {
+      "id": "multi_two_adds",
+      "tags": ["multi_request", "add_calendar"],
+      "turns": [
+        {"user": "明天三點開會，五點健身", "act": "new_request", "intent": "add_calendar",
+         "slots": {"title": ["開會", "會議"], "date": "2026-10-26", "time": "15:00"}, "action": "execute"}
+      ],
+      "expected_calls": [
+        ["add_calendar", ["開會", "會議"], "2026-10-26T15:00", 60],
+        ["add_calendar", "健身", "2026-10-26T17:00", 60]
+      ]
+    },
+    {
+      "id": "multi_three_tasks",
+      "tags": ["multi_request", "add_task"],
+      "turns": [
+        {"user": "待辦：繳電費、買牛奶、回 email", "act": "new_request", "intent": "add_task",
+         "slots": {"title": "繳電費"}, "action": "execute"}
+      ],
+      "expected_calls": [["add_task", "繳電費"], ["add_task", "買牛奶"], ["add_task", ["回 email", "回 Email", "回email"]]]
+    },
+    {
+      "id": "multi_first_incomplete",
+      "tags": ["multi_request", "multi_turn"],
+      "turns": [
+        {"user": "明天要開會，還有待辦買牛奶", "act": "new_request", "intent": "add_calendar",
+         "slots": {"title": ["開會", "會議"], "date": "2026-10-26"}, "action": "ask"},
+        {"user": "下午兩點", "act": "inform", "intent": "add_calendar",
+         "slots": {"time": "14:00"}, "action": "confirm"},
+        {"user": "好", "act": "affirm", "slots": {}, "action": "execute"}
+      ],
+      "expected_calls": [["add_calendar", ["開會", "會議"], "2026-10-26T14:00", 60], ["add_task", "買牛奶"]]
+    },
+    {
+      "id": "multi_then_cancel",
+      "tags": ["multi_request", "cancel"],
+      "turns": [
+        {"user": "明天約會議，還有後天要看牙醫", "act": "new_request", "intent": "add_calendar",
+         "slots": {"title": "會議", "date": "2026-10-26"}, "action": "ask"},
+        {"user": "算了", "act": "cancel", "slots": {}, "action": "reply"}
+      ],
+      "expected_calls": []
+    },
+    {
+      "id": "switch_topic_to_query",
+      "tags": ["topic_switch", "query"],
+      "turns": [
+        {"user": "幫我約個會議", "act": "new_request", "intent": "add_calendar",
+         "slots": {"title": "會議"}, "action": "ask"},
+        {"user": "等等，先告訴我明天有什麼行程", "act": "new_request", "intent": "query",
+         "slots": {"query_start": "2026-10-26", "query_end": "2026-10-26"}, "action": "execute"}
+      ],
+      "expected_calls": [["query", "2026-10-26", "2026-10-26"]]
+    },
+    {
+      "id": "chitchat",
+      "tags": ["out_of_domain", "single_turn"],
+      "turns": [
+        {"user": "你好嗎", "act": "other", "intent": null, "slots": {}, "action": "reply"}
+      ],
+      "expected_calls": []
+    },
+    {
+      "id": "affirm_without_context",
+      "tags": ["out_of_domain", "single_turn"],
+      "turns": [
+        {"user": "好", "act": ["affirm", "other"], "intent": null, "slots": {}, "action": "reply"}
+      ],
+      "expected_calls": []
+    }
+  ]
+}

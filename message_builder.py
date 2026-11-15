@@ -8,6 +8,11 @@ _WEEKDAY_ZH = ["週一", "週二", "週三", "週四", "週五", "週六", "週�
 
 def _format_time(iso_str: str, show_date: bool = False) -> str:
     try:
+        if len(iso_str) == 10:
+            # 整天事件只有日期，沒有時間
+            dt = datetime.fromisoformat(iso_str)
+            weekday = _WEEKDAY_ZH[dt.weekday()]
+            return dt.strftime(f"%m/%d（{weekday}）整天") if show_date else "整天"
         dt = datetime.fromisoformat(iso_str).astimezone(LOCAL_TZ)
         if show_date:
             weekday = _WEEKDAY_ZH[dt.weekday()]
@@ -23,7 +28,7 @@ def format_event_time(iso_str: str) -> str:
 
 
 def build_delete_candidates(candidates: list[dict]) -> str:
-    lines = ["🔍 **找到以下符合的行程，請回覆數字確認要刪除哪一筆（回覆 0 取消，60 秒內有效）：**\n"]
+    lines = ["🔍 **找到以下符合的行程，請回覆數字確認要刪除哪一筆（回覆 0 取消，5 分鐘內有效）：**\n"]
     for i, ev in enumerate(candidates, 1):
         lines.append(f"{i}. {ev['title']}｜{format_event_time(ev['start'])}")
     return "\n".join(lines)
@@ -61,14 +66,15 @@ def build_morning_brief(events: list[dict], tasks: list[dict], emails: list[dict
     return "\n".join(lines)
 
 
-def build_query_reply(events: list[dict], tasks: list[dict], label: str = "今天") -> str:
+def build_query_reply(events: list[dict], tasks: list[dict], label: str = "今天", numbered: bool = False) -> str:
     is_range = "~" in label
     lines = [f"📋 **以下是 {label} 的行程與待辦：**\n"]
 
     lines.append(f"📅 **行事曆（{len(events)} 件）**")
     if events:
-        for e in events:
-            lines.append(f"• {_format_time(e['start'], show_date=is_range)} — {e['title']}")
+        for i, e in enumerate(events, 1):
+            bullet = f"{i}." if numbered else "•"
+            lines.append(f"{bullet} {_format_time(e['start'], show_date=is_range)} — {e['title']}")
     else:
         lines.append("• 這段期間沒有行事曆事件")
 

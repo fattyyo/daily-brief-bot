@@ -1,0 +1,268 @@
+{
+  "timestamp": "20261115-134223",
+  "model": "openai/gpt-oss-20b",
+  "reasoning_effort": null,
+  "commit": "29164dc-dirty",
+  "n_dialogues": 35,
+  "skipped": [],
+  "tokens_live": 137124,
+  "tokens_total": 149122,
+  "metrics": {
+    "action": {
+      "correct": 72,
+      "total": 72,
+      "rate": 1.0
+    },
+    "act": {
+      "correct": 65,
+      "total": 67,
+      "rate": 0.9701492537313433
+    },
+    "intent": {
+      "correct": 54,
+      "total": 54,
+      "rate": 1.0
+    },
+    "task_success": {
+      "correct": 35,
+      "total": 35,
+      "rate": 1.0
+    },
+    "selection": {
+      "correct": 5,
+      "total": 5,
+      "rate": 1.0
+    },
+    "slot": {
+      "precision": 0.9529411764705882,
+      "recall": 1.0,
+      "f1": 0.9759036144578312,
+      "tp": 81,
+      "fp": 4,
+      "fn": 0
+    }
+  },
+  "by_tag": {
+    "add_calendar": {
+      "success": 13,
+      "total": 13
+    },
+    "add_task": {
+      "success": 4,
+      "total": 4
+    },
+    "ambiguity": {
+      "success": 1,
+      "total": 1
+    },
+    "cancel": {
+      "success": 2,
+      "total": 2
+    },
+    "coreference": {
+      "success": 5,
+      "total": 5
+    },
+    "date_reasoning": {
+      "success": 4,
+      "total": 4
+    },
+    "delete": {
+      "success": 10,
+      "total": 10
+    },
+    "english": {
+      "success": 1,
+      "total": 1
+    },
+    "multi_request": {
+      "success": 4,
+      "total": 4
+    },
+    "multi_turn": {
+      "success": 17,
+      "total": 17
+    },
+    "out_of_domain": {
+      "success": 2,
+      "total": 2
+    },
+    "query": {
+      "success": 4,
+      "total": 4
+    },
+    "repair": {
+      "success": 4,
+      "total": 4
+    },
+    "robustness": {
+      "success": 2,
+      "total": 2
+    },
+    "single_turn": {
+      "success": 14,
+      "total": 14
+    },
+    "slot_filling": {
+      "success": 2,
+      "total": 2
+    },
+    "time_reasoning": {
+      "success": 2,
+      "total": 2
+    },
+    "topic_switch": {
+      "success": 1,
+      "total": 1
+    }
+  },
+  "failures": [
+    {
+      "id": "task_multi_turn",
+      "success": true,
+      "turn_errors": [
+        {
+          "turn": 1,
+          "user": "幫我記個待辦",
+          "errors": [
+            "title: 多抽了 '待辦'"
+          ],
+          "reply": "要記什麼事情？"
+        }
+      ],
+      "expected_calls": [
+        [
+          "add_task",
+          "繳電費"
+        ]
+      ],
+      "calls": [
+        [
+          "add_task",
+          "繳電費"
+        ]
+      ]
+    },
+    {
+      "id": "query_tomorrow",
+      "success": true,
+      "turn_errors": [
+        {
+          "turn": 1,
+          "user": "明天有什麼事",
+          "errors": [
+            "act: 預期 new_request，得到 query",
+            "date: 多抽了 '2026-10-26'"
+          ],
+          "reply": "📋 **以下是 2026-10-26 的行程與待辦：**\n\n📅 **行事曆（1 件）**\n1. 10:00 — 組會\n\n✅ **待辦清單（0 件）**\n• 目前沒有待辦事項"
+        }
+      ],
+      "expected_calls": [
+        [
+          "query",
+          "2026-10-26",
+          "2026-10-26"
+        ]
+      ],
+      "calls": [
+        [
+          "query",
+          "2026-10-26",
+          "2026-10-26"
+        ]
+      ]
+    },
+    {
+      "id": "coref_query_then_delete",
+      "success": true,
+      "turn_errors": [
+        {
+          "turn": 2,
+          "user": "把第二個刪掉",
+          "errors": [
+            "title: 預期 ['CS 598 lecture', None]，得到 '第二個'"
+          ],
+          "reply": "確定要刪除 **CS 598 lecture**（10/27 09:30）嗎？"
+        }
+      ],
+      "expected_calls": [
+        [
+          "query",
+          "2026-10-26",
+          "2026-11-01"
+        ],
+        [
+          "delete",
+          "e5"
+        ]
+      ],
+      "calls": [
+        [
+          "query",
+          "2026-10-26",
+          "2026-11-01"
+        ],
+        [
+          "delete",
+          "e5"
+        ]
+      ]
+    },
+    {
+      "id": "coref_out_of_range",
+      "success": true,
+      "turn_errors": [
+        {
+          "turn": 1,
+          "user": "明天有什麼行程",
+          "errors": [
+            "act: 預期 new_request，得到 query"
+          ],
+          "reply": "📋 **以下是 2026-10-26 的行程與待辦：**\n\n📅 **行事曆（1 件）**\n1. 10:00 — 組會\n\n✅ **待辦清單（0 件）**\n• 目前沒有待辦事項"
+        }
+      ],
+      "expected_calls": [
+        [
+          "query",
+          "2026-10-26",
+          "2026-10-26"
+        ]
+      ],
+      "calls": [
+        [
+          "query",
+          "2026-10-26",
+          "2026-10-26"
+        ]
+      ]
+    },
+    {
+      "id": "switch_topic_to_query",
+      "success": true,
+      "turn_errors": [
+        {
+          "turn": 2,
+          "user": "等等，先告訴我明天有什麼行程",
+          "errors": [
+            "date: 多抽了 '2026-10-26'"
+          ],
+          "reply": "📋 **以下是 2026-10-26 的行程與待辦：**\n\n📅 **行事曆（1 件）**\n1. 10:00 — 組會\n\n✅ **待辦清單（0 件）**\n• 目前沒有待辦事項"
+        }
+      ],
+      "expected_calls": [
+        [
+          "query",
+          "2026-10-26",
+          "2026-10-26"
+        ]
+      ],
+      "calls": [
+        [
+          "query",
+          "2026-10-26",
+          "2026-10-26"
+        ]
+      ]
+    }
+  ]
+}

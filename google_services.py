@@ -56,7 +56,7 @@ def get_events_by_range(start_date: str, end_date: str) -> list[dict]:
     events = []
     for item in result.get("items", []):
         start = item["start"].get("dateTime", item["start"].get("date", ""))
-        events.append({"title": item.get("summary", "（無標題）"), "start": start})
+        events.append({"id": item["id"], "title": item.get("summary", "（無標題）"), "start": start})
     return events
 
 
@@ -105,7 +105,7 @@ def get_important_emails() -> list[dict]:
     return messages
 
 
-def add_calendar_event(title: str, dt: datetime, description: str = "") -> dict:
+def add_calendar_event(title: str, dt: datetime, description: str = "", duration_minutes: int = 60) -> dict:
     creds = _get_credentials()
     service = build("calendar", "v3", credentials=creds)
 
@@ -116,7 +116,7 @@ def add_calendar_event(title: str, dt: datetime, description: str = "") -> dict:
         "summary": title,
         "description": description,
         "start": {"dateTime": dt.isoformat(), "timeZone": config.LOCAL_TZ_NAME},
-        "end": {"dateTime": (dt + timedelta(hours=1)).isoformat(), "timeZone": config.LOCAL_TZ_NAME},
+        "end": {"dateTime": (dt + timedelta(minutes=duration_minutes)).isoformat(), "timeZone": config.LOCAL_TZ_NAME},
     }
     created = service.events().insert(calendarId="primary", body=event).execute()
     return created
